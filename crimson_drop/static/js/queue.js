@@ -12,6 +12,8 @@ const dirty = new Set();
 const run = new Set();           // claves de la tanda de descargas en curso
 let frame = 0;
 let els = {};
+let footSig = '';                // último pie pintado: solo se toca el DOM si cambió
+let lastTitle = '';
 
 const ACTIONS = {
   pending: ['x', 'Quitar de la cola'],
@@ -28,6 +30,7 @@ const ACTIONS = {
 export function initQueue() {
   els = {
     list: $('#queue-list'),
+    body: $('.queue-body'),
     empty: $('#queue-empty'),
     count: $('#queue-count'),
     stats: $('#foot-stats'),
@@ -90,8 +93,9 @@ export function addItems(entries, { autostart = true } = {}) {
   }
   if (added.length) {
     renderQueue();
-    rows.get(added[0].key)?.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    for (const item of added) flashRow(item.key);
+    revealRow(added[0].key);
+    // Solo las primeras: 500 animaciones a la vez (una playlist grande) trababan la ventana.
+    for (const item of added.slice(0, 12)) flashRow(item.key);
     persist();
     emit('queue');
     if (autostart && state.settings.autoStart) startDownloads({ quiet: true });
@@ -429,20 +433,44 @@ function paintRow(r, item) {
   const cls = `q-item is-${status}${item.resolving ? ' is-resolving' : ''}`;
   if (r.cls !== cls) { r.el.className = cls; r.cls = cls; }
   setText(r.title, item.title);
-  r.title.title = item.title;
+  setAttr(r.title, 'title', item.title);
   setText(r.channel, item.channel);
-  r.sep.hidden = !item.channel;
+  if (r.sep.hidden !== !item.channel) r.sep.hidden = !item.channel;
   setText(r.state, describe(item));
-  r.state.title = item.status === 'error' ? item.error || '' : (item.note || '');
+  setAttr(r.state, 'title', item.status === 'error' ? item.error || '' : (item.note || ''));
   if (item.thumb && item.thumb !== r.thumbSrc) { r.thumb.src = item.thumb; r.thumbSrc = item.thumb; }
   setText(r.fmt, item.fmt.toUpperCase());
   r.fmt.classList.toggle('mp4', item.fmt === 'mp4');
   r.fmt.disabled = ACTIVE.has(status) || status === 'done';
   const [iconName, label] = ACTIONS[status] || ACTIONS.pending;
   setIcon(r.actIcon, iconName);
-  r.act.title = label;
-  r.act.setAttribute('aria-label', label);
-  r.bar.style.transform = status === 'downloading' || status === 'saving' ? `scaleX(${item.progress || 0})` : '';
+  setAttr(r.act, 'title', label);
+  setAttr(r.act, 'aria-label', label);
+  const bar = status === 'downloading' || status === 'saving' ? `scaleX(${item.progress || 0})` : '';
+  if (r.barTransform !== bar) { r.barTransform = bar; r.bar.style.transform = bar; }
+}
+
+/** Escribe un atributo solo si cambió (evita recalcular estilos en cada tick de progreso). */
+function setAttr(el, name, value) {
+  const v = value ?? '';
+  if (el.getAttribute(name) !== v) el.setAttribute(name, v);
+}
+
+/**
+ * Muestra una fila moviendo SOLO la lista de la cola (scrollIntoView también movía la página
+ * entera y la hacía saltar). Si la cola no tiene barra propia (ventana angosta), no se mueve nada.
+ */
+function revealRow(key) {
+  const el = rows.get(key)?.el;
+  const box = els.body;
+  if (!el || !box || getComputedStyle(box).overflowY === 'visible') return;
+  const top = el.offsetTop;
+  const bottom = top + el.offsetHeight;
+  const view = box.scrollTop;
+  if (top >= view && bottom <= view + box.clientHeight) return;
+  const target = top < view ? Math.max(0, top - 8) : bottom - box.clientHeight + 8;
+  const far = Math.abs(target - view) > box.clientHeight * 2;
+  box.scrollTo({ top: target, behavior: far ? 'auto' : 'smooth' });
 }
 
 function flashRow(key) {
@@ -462,9 +490,10 @@ function markDirty(key) {
 function flush() {
   if (frame) { cancelAnimationFrame(frame); clearTimeout(frame); }
   frame = 0;
+  const byKey = dirty.size > 4 ? new Map(state.queue.map((i) => [i.key, i])) : null;
   for (const key of dirty) {
     const row = rows.get(key);
-    const item = row && findItem(key);
+    const item = row && (byKey ? byKey.get(key) : findItem(key));
     if (item) paintRow(row, item);
   }
   dirty.clear();
@@ -501,9 +530,14 @@ function paintFooter() {
   if (active) parts.push([active, ' descargando']);
   if (done) parts.push([done, done === 1 ? ' lista' : ' listas']);
   if (errors) parts.push([errors, errors === 1 ? ' con error' : ' con error']);
-  const stats = parts.map(([n, label]) => h('span', null, h('b', { text: String(n) }), label));
-  if (state.destInfo?.label) stats.push(h('span', { class: 'dest-to', title: state.destInfo.root, text: `→ ${state.destInfo.label}` }));
-  els.stats.replaceChildren(...stats);
+  // El pie se repinta en cada cuadro con progreso: solo se reconstruye si cambió algo visible.
+  const sig = `${parts.join('|')}|${state.destInfo?.label || ''}|${state.destInfo?.root || ''}`;
+  if (sig !== footSig) {
+    footSig = sig;
+    const stats = parts.map(([n, label]) => h('span', null, h('b', { text: String(n) }), label));
+    if (state.destInfo?.label) stats.push(h('span', { class: 'dest-to', title: state.destInfo.root, text: `→ ${state.destInfo.label}` }));
+    els.stats.replaceChildren(...stats);
+  }
 
   const btn = els.start;
   if (pending) {
@@ -522,5 +556,6 @@ function paintFooter() {
   els.progress.style.transform = `scaleX(${active ? pct : 0})`;
   els.eject.hidden = !state.destInfo?.isUsb;
   els.zip.disabled = !done;
-  document.title = active ? `(${Math.round(pct * 100)}%) Crimson Drop` : 'Crimson Drop';
+  const title = active ? `(${Math.round(pct * 100)}%) Crimson Drop` : 'Crimson Drop';
+  if (title !== lastTitle) { lastTitle = title; document.title = title; }
 }

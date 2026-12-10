@@ -19,6 +19,7 @@ const QUALITIES = {
 };
 
 let mode = 'link';
+const scrollMemo = { link: 0, search: 0 }; // cada vista recuerda hasta dónde bajaste
 let searchSeq = 0;
 let resultsData = new Map();
 let els = {};
@@ -37,6 +38,7 @@ export function initFinder() {
     viewLink: $('#view-link'),
     viewSearch: $('#view-search'),
     results: $('#results'),
+    body: $('#finder-body'),
     chips: $('#search-chips'),
     modeSeg: $('.finder-head > .seg'),
     fmtSeg: $('#fmt-switch'),
@@ -78,6 +80,7 @@ export function focusOmnibox() {
 // ── Modo y omnibox ─────────────────────────────────────────────────────────
 function setMode(next, focus = false) {
   if (mode !== next) {
+    scrollMemo[mode] = els.body.scrollTop;
     mode = next;
     const index = next === 'search' ? 1 : 0;
     els.modeSeg.style.setProperty('--idx', index);
@@ -88,6 +91,7 @@ function setMode(next, focus = false) {
       ? 'Busca una canción, artista o álbum…'
       : 'Pega un enlace de YouTube, una playlist o un Short…';
     syncOmnibox();
+    els.body.scrollTop = scrollMemo[next] || 0;
   }
   if (focus) els.input.focus();
 }
@@ -228,7 +232,7 @@ function renderPlaylist(res) {
   const selectAll = h('input', { type: 'checkbox', class: 'check', checked: true, 'aria-label': 'Seleccionar todo' });
   const counter = h('span', { class: 'muted' });
   const addBtn = h('button', { class: 'btn btn-red sm', type: 'button' }, icon('plus'), h('span'));
-  const list = h('ul', { class: 'pl-list scroll' });
+  const list = h('ul', { class: 'pl-list' }); // sin barra propia: se desplaza con el panel
 
   const rowsEls = entries.map((entry, i) => {
     const box = h('input', { type: 'checkbox', class: 'check', checked: true, tabindex: '-1', 'aria-label': entry.title });
@@ -347,7 +351,7 @@ async function runSearch(query) {
       return;
     }
     els.results.replaceChildren(...entries.map(resultCard));
-    els.results.parentElement.scrollTo?.({ top: 0 });
+    els.body.scrollTop = 0; // resultados nuevos: siempre desde arriba (antes quedaba a media lista)
   } catch (err) {
     if (seq !== searchSeq) return;
     els.results.replaceChildren(h('p', { class: 'results-empty', text: err.message }));

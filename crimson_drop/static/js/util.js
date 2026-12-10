@@ -49,6 +49,7 @@ export function img(src, alt = '') {
   el.decoding = 'async';
   el.alt = alt;
   el.referrerPolicy = 'no-referrer';
+  el.draggable = false; // arrastrar una miniatura no debe abrir el aviso de "suelta el enlace"
   if (src) el.src = src;
   el.onerror = () => { el.style.visibility = 'hidden'; };
   return el;
