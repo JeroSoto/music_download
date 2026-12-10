@@ -92,25 +92,35 @@ function initGlobalInput() {
     }
   });
 
-  // Arrastrar y soltar enlaces desde el navegador
+  // Arrastrar y soltar enlaces desde el navegador. El aviso nunca puede quedarse pegado:
+  // se ignoran los arrastres que nacen dentro de la app (texto seleccionado, miniaturas),
+  // se cierra al salir de la ventana o al terminar, y un vigilante lo cierra si el
+  // navegador deja de avisar que el arrastre sigue encima.
   const overlay = $('#drop-overlay');
   const hasLink = (e) => [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/plain');
-  let depth = 0;
-  window.addEventListener('dragenter', (e) => {
-    if (!hasLink(e)) return;
-    depth++;
+  let internal = false;
+  let watchdog = 0;
+  const hide = () => { clearTimeout(watchdog); overlay.hidden = true; };
+  const show = () => {
     overlay.hidden = false;
-  });
-  window.addEventListener('dragleave', () => {
-    depth = Math.max(0, depth - 1);
-    if (!depth) overlay.hidden = true;
-  });
-  window.addEventListener('dragover', (e) => { if (hasLink(e)) e.preventDefault(); });
-  window.addEventListener('drop', (e) => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(hide, 900); // dragover llega cada ~350 ms mientras siga encima
+  };
+  document.addEventListener('dragstart', () => { internal = true; });
+  document.addEventListener('dragend', () => { internal = false; hide(); });
+  window.addEventListener('dragenter', (e) => { if (!internal && hasLink(e)) show(); });
+  window.addEventListener('dragover', (e) => {
+    if (internal || !hasLink(e)) return;
     e.preventDefault();
-    depth = 0;
-    overlay.hidden = true;
+    show();
+  });
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) hide(); }); // salió de la ventana
+  window.addEventListener('drop', (e) => {
+    hide();
+    if (internal) { internal = false; return; } // soltar texto propio en un campo: comportamiento normal
+    e.preventDefault();
     const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
     if (text) handleText(text);
   });
+  window.addEventListener('blur', hide);
 }

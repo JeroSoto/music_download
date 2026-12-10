@@ -6,6 +6,7 @@ import { $, debounce, fmtBytes, h, icon, toast } from './util.js';
 
 let els = {};
 let knownIds = null;
+let centered = null; // destino que ya se mostró centrado en la lista
 
 const norm = (p) => String(p || '').replace(/[\\/]+$/, '').toLowerCase();
 const samePath = (a, b) => norm(a) === norm(b);
@@ -147,9 +148,13 @@ function render() {
     opts.push(option({ path: custom, iconName: 'folder', name: 'Carpeta elegida', sub: custom }));
   }
   els.list.replaceChildren(...opts);
-  // En ventanas bajas la lista se desplaza: que el destino elegido quede siempre a la vista.
+  // En ventanas bajas la lista se desplaza: el destino elegido se muestra al cambiar, pero
+  // nunca se le quita la posición al usuario cuando solo se refresca el espacio libre.
   const chosen = els.list.querySelector('[aria-checked="true"]');
-  if (chosen) els.list.scrollTop = Math.max(0, chosen.offsetTop - els.list.offsetTop - (els.list.clientHeight - chosen.offsetHeight) / 2);
+  if (chosen && centered !== state.settings.dest && els.list.scrollHeight > els.list.clientHeight) {
+    centered = state.settings.dest;
+    els.list.scrollTop = Math.max(0, chosen.offsetTop - els.list.offsetTop - (els.list.clientHeight - chosen.offsetHeight) / 2);
+  }
   updateInfo();
 }
 

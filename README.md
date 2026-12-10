@@ -90,7 +90,8 @@ Pruebas: tarea **Crimson Drop: pruebas** o `python -m unittest discover -s tests
 
 - **Arranque instantáneo:** la interfaz carga en milisegundos (~115 KB, sin fuentes ni librerías externas); yt-dlp se precarga en segundo plano (~0,5 s).
 - **Feedback inmediato:** un video pegado aparece en la cola al instante con su miniatura; el título llega en ~200 ms (oEmbed) sin esperar la extracción completa de yt-dlp.
-- **Interfaz que no se traba:** la cola usa render con claves y repintado agrupado por `requestAnimationFrame`; solo se toca el DOM que cambia. Las listas largas usan `content-visibility`.
+- **Interfaz que no se traba:** la cola usa render con claves y repintado agrupado por `requestAnimationFrame`; solo se toca el DOM que cambia. Las listas largas usan `content-visibility` con filas de alto fijo, así la barra de desplazamiento no salta.
+- **Desplazamiento sólido:** una sola barra por panel (en ventanas angostas, solo la de la página) para que la rueda del mouse nunca quede atrapada; el botón Descargar y la barra de la playlist quedan fijos a la vista; ninguna acción automática mueve la página.
 - **Glass eficiente:** el fondo es estático (degradados), así el desenfoque de los paneles no se recalcula en cada fotograma; las animaciones solo usan `transform`/`opacity`.
 - **Eventos en vivo (SSE):** sin sondeos; el progreso se limita a ~6 actualizaciones/s por pista y se envía en lotes.
 - **Descarga inteligente:** procesamiento en disco local + traslado final a la USB, fragmentos concurrentes, reintentos automáticos y salto de archivos que ya existen.
