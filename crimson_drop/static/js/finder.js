@@ -168,7 +168,7 @@ async function addVideoFast(url, yt) {
     return;
   }
   try {
-    const res = await api.post('/api/resolve', { url });
+    const res = await api.post('/api/resolve', { url }, { timeout: 50000 });
     const entry = res.entries[0];
     updateItem(key, { title: entry.title, channel: entry.channel, duration: entry.duration, resolving: false });
     pushRecent(entry);
@@ -200,7 +200,7 @@ async function resolveGeneric(url, forcePlaylist = false) {
   els.playlists.prepend(ghost);
   syncHero();
   try {
-    const res = await api.post('/api/resolve', { url, playlist: forcePlaylist });
+    const res = await api.post('/api/resolve', { url, playlist: forcePlaylist }, { timeout: 50000 });
     ghost.remove();
     if (res.kind === 'playlist') {
       renderPlaylist(res);
@@ -339,7 +339,7 @@ async function runSearch(query) {
   const seq = ++searchSeq;
   els.results.replaceChildren(...Array.from({ length: 12 }, skeletonCard));
   try {
-    const { entries } = await api.get('/api/search', { q: query });
+    const { entries } = await api.get('/api/search', { q: query }, { timeout: 35000 });
     if (seq !== searchSeq) return;
     resultsData = new Map(entries.map((e) => [e.key, e]));
     if (!entries.length) {

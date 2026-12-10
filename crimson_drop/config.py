@@ -20,6 +20,7 @@ TMP_DIR = DATA_DIR / "tmp"
 ZIP_DIR = DATA_DIR / "zips"
 BIN_DIR = DATA_DIR / "bin"
 LOG_FILE = DATA_DIR / "crimson-drop.log"
+WINDOW_FILE = DATA_DIR / "window.json"
 
 DEFAULT_PORT = 8765
 IS_WINDOWS = os.name == "nt"
@@ -75,18 +76,34 @@ def _ffmpeg_location() -> str | None:
 
     ensure_dirs()
     dst = BIN_DIR / exe
+
+    def ready() -> bool:
+        return dst.is_file() and dst.stat().st_size == src.stat().st_size
+
+    if ready():
+        return str(BIN_DIR)
+    # Varios procesos (servidor y trabajadores) pueden llegar aquí a la vez: cada uno prepara
+    # su copia con nombre propio y la coloca de forma atómica; si otro ganó, se usa la suya.
+    tmp = BIN_DIR / f".{exe}.{os.getpid()}.tmp"
     try:
-        if dst.exists() and dst.stat().st_size == src.stat().st_size:
-            return str(BIN_DIR)
-        dst.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
         try:
-            os.link(src, dst)  # enlace duro: instantáneo y sin ocupar espacio extra
+            os.link(src, tmp)  # enlace duro: instantáneo y sin ocupar espacio extra
         except OSError:
-            shutil.copy2(src, dst)
+            shutil.copy2(src, tmp)
+        try:
+            os.replace(tmp, dst)
+        except OSError:
+            if not ready():
+                raise
         return str(BIN_DIR)
     except OSError as exc:  # pragma: no cover
+        if ready():
+            return str(BIN_DIR)
         log.warning("No se pudo preparar ffmpeg: %s", exc)
         return None
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 @lru_cache(maxsize=1)

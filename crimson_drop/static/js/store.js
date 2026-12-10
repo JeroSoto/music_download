@@ -13,9 +13,10 @@ const DEFAULTS = Object.freeze({
   ascii: false,
   parallel: 3,
   autoStart: false,
+  substitute: true,
 });
 
-export const ACTIVE = new Set(['queued', 'fetching', 'downloading', 'processing']);
+export const ACTIVE = new Set(['queued', 'fetching', 'downloading', 'processing', 'saving']);
 export const FINISHED = new Set(['done', 'error', 'cancelled']);
 
 function read(key, fallback) {
@@ -29,6 +30,8 @@ function restoreQueue() {
     .filter((item) => item && item.key && item.url)
     .map((item) => ({
       ...item,
+      // Si la app se cerró mientras leía el título, no dejar la fila "leyendo" para siempre.
+      title: !item.title || item.title === 'Leyendo título…' ? item.url : item.title,
       resolving: false,
       progress: item.status === 'done' ? 1 : 0,
       speed: null,
@@ -59,7 +62,7 @@ export function emit(topic, data) {
 
 // ── Persistencia (con espera para no escribir en cada tick de progreso) ───
 const SLIM_KEYS = ['key', 'url', 'title', 'channel', 'thumb', 'duration', 'fmt', 'playlist', 'jobId',
-  'status', 'filepath', 'error', 'existed', 'size'];
+  'status', 'filepath', 'error', 'existed', 'size', 'note'];
 let saveTimer = 0;
 
 export function persist() {

@@ -1,6 +1,6 @@
 // Arranque: conecta los módulos, abre el canal de eventos y los atajos globales.
 
-import { connectEvents } from './api.js';
+import { api, connectEvents } from './api.js';
 import { state } from './store.js';
 import { applyJob, hydrate, initQueue, startDownloads } from './queue.js';
 import { focusOmnibox, handleText, initFinder } from './finder.js';
@@ -13,6 +13,7 @@ initDest();
 initFinder();
 initSettings();
 initGlobalInput();
+rememberWindow();
 connect();
 
 function connect() {
@@ -41,6 +42,32 @@ function connect() {
       offlineTimer = setTimeout(() => { if (!state.online) offline.hidden = false; }, 1500);
     },
   });
+}
+
+/** La ventana recuerda tamaño y posición: la próxima vez abre igual que la dejaste. */
+function rememberWindow() {
+  if (!new URLSearchParams(location.search).has('app')) return; // solo la ventana propia, no una pestaña
+  let last = '';
+  const read = () => ({
+    w: window.outerWidth,
+    h: window.outerHeight,
+    x: window.screenX,
+    y: window.screenY,
+    max: window.outerWidth >= screen.availWidth && window.outerHeight >= screen.availHeight,
+  });
+  const save = (keepalive = false) => {
+    const geo = read();
+    if (geo.w < 200 || geo.h < 200) return;
+    const key = JSON.stringify(geo);
+    if (key === last) return;
+    last = key;
+    api.post('/api/window', geo, { keepalive, timeout: 5000 }).catch(() => {});
+  };
+  let timer = 0;
+  window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(save, 800); });
+  setInterval(save, 5000); // mover la ventana no dispara ningún evento
+  window.addEventListener('pagehide', () => save(true));
+  last = JSON.stringify(read()); // no guardar el tamaño con que se abrió
 }
 
 function initGlobalInput() {

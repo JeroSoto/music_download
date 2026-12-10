@@ -18,7 +18,10 @@ Interfaz *glass* en negro, rojo y blanco, motor real de descargas (yt-dlp + ffmp
 | 🎵 **MP3 perfecto para el auto** | 128–320 kbps, etiquetas ID3v2.3 + ID3v1, portada JPEG cuadrada, artista/título limpios ("Artista - Canción" sin "(Official Video)"). |
 | 🎬 **MP4 compatible** | Prioriza H.264 + AAC (lo que leen autos, TVs y consolas) hasta 1080p. |
 | 🔢 **Orden garantizado** | Numeración opcional "01 - …" que continúa donde quedó, y una carpeta por playlist. |
-| 🚀 **Rápida** | Descargas en paralelo (1–6), todo se procesa en el disco local y se copia a la USB al final (convertir sobre la USB es lentísimo). |
+| 🚀 **Rápida** | Descargas en paralelo (1–6), todo se procesa en el disco local y se copia a la USB al final con su propio % (convertir sobre la USB es lentísimo). |
+| 🛡️ **Nunca se queda pegada** | Cada descarga corre en su propio proceso: cancelar es instantáneo, si una deja de avanzar se reinicia sola y los cortes de red se reintentan. |
+| 🔁 **Otra versión si el video ya no existe** | Si YouTube retiró el video (pasa mucho con pistas "- Topic" de playlists viejas), busca la misma canción en otro video, nunca un en vivo, cover ni remix. |
+| 🪟 **Cualquier tamaño de ventana** | Se adapta desde 320 px hasta pantallas 4K y ventanas bajas de portátil; abre ajustada a tu pantalla y recuerda el tamaño que le diste. |
 | ⏏️ **Expulsar seguro** | Expulsa la USB desde la app cuando termina. |
 | 📦 **ZIP** | Empaqueta lo descargado en un .zip (sin recomprimir: se crea al instante). |
 
@@ -38,7 +41,8 @@ Interfaz *glass* en negro, rojo y blanco, motor real de descargas (yt-dlp + ffmp
 
 1. `Archivo › Abrir carpeta…` → esta carpeta. Acepta las extensiones recomendadas (Python).
 2. `Terminal › Ejecutar tarea…` → **Crimson Drop: instalar dependencias** (solo la primera vez).
-3. Pulsa **F5** (configuración *Crimson Drop*) para ejecutar con depurador, o la tarea **Crimson Drop: ejecutar**.
+3. Ejecuta con **Ejecutar › Iniciar depuración** (o <kbd>F5</kbd>; en portátiles suele ser <kbd>Fn</kbd>+<kbd>F5</kbd>) eligiendo *Crimson Drop*, o con **Terminal › Ejecutar tarea… › Crimson Drop: ejecutar**.
+4. Tras cambiar código, detén la sesión (cuadrado rojo o <kbd>Shift</kbd>+<kbd>F5</kbd>) y vuelve a ejecutar para cargar los cambios.
 
 O desde la terminal:
 
@@ -62,8 +66,11 @@ Pruebas: tarea **Crimson Drop: pruebas** o `python -m unittest discover -s tests
 ├── crimson_drop/
 │   ├── __main__.py             # Arranque, instancia única y ventana tipo app (Edge/Chrome --app)
 │   ├── server.py               # Servidor HTTP local (stdlib): API JSON + eventos en vivo (SSE)
-│   ├── jobs.py                 # Cola con concurrencia regulable, cancelación y reintentos
-│   ├── downloader.py           # yt-dlp + ffmpeg: formatos, etiquetas, portada, nombres
+│   ├── jobs.py                 # Cola, vigilante anti-cuelgues, reintentos y cancelación inmediata
+│   ├── worker.py               # Proceso trabajador: descarga UNA pista y reporta su avance
+│   ├── procs.py                # Procesos hijos sin ventana, atados a un Job Object de Windows
+│   ├── downloader.py           # yt-dlp + ffmpeg: formatos, etiquetas, portada, copia segura, otra versión
+│   ├── dialogs.py              # Selector de carpetas nativo en su propio proceso
 │   ├── engine.py               # Resolver enlaces, búsqueda con caché y errores en español
 │   ├── naming.py               # Limpieza de títulos y nombres seguros para FAT32/autos
 │   ├── drives.py               # Detección de USB en vivo, espacio libre y expulsión
@@ -72,7 +79,7 @@ Pruebas: tarea **Crimson Drop: pruebas** o `python -m unittest discover -s tests
 │       ├── index.html
 │       ├── css/app.css
 │       └── js/ (main, api, store, queue, finder, dest, settings, util)
-├── tests/test_naming.py        # Pruebas unitarias
+├── tests/                      # Pruebas: nombres, copia segura, vigilante, cancelación, ventana
 ├── docs/IEEE-830_Especificacion_Requisitos.md
 └── .vscode/                    # Depuración (F5), tareas y ajustes del proyecto
 ```
@@ -87,6 +94,8 @@ Pruebas: tarea **Crimson Drop: pruebas** o `python -m unittest discover -s tests
 - **Glass eficiente:** el fondo es estático (degradados), así el desenfoque de los paneles no se recalcula en cada fotograma; las animaciones solo usan `transform`/`opacity`.
 - **Eventos en vivo (SSE):** sin sondeos; el progreso se limita a ~6 actualizaciones/s por pista y se envía en lotes.
 - **Descarga inteligente:** procesamiento en disco local + traslado final a la USB, fragmentos concurrentes, reintentos automáticos y salto de archivos que ya existen.
+- **A prueba de cuelgues:** cada pista se descarga en un proceso aparte (uno queda precargado de reserva, así arranca al instante). Un vigilante reinicia lo que deja de avanzar (hasta 3 intentos), cancelar termina el proceso con ffmpeg y node incluidos, y toda consulta a YouTube tiene tiempo límite. Si la ventana pierde la conexión (equipo suspendido), un latido cada 5 s la reconecta y resincroniza sola.
+- **Copia segura a la USB:** se escribe como `.part` y solo al final se renombra, con espacio comprobado antes de empezar y `fsync` para que "Listo" signifique que los datos ya están en la memoria.
 
 ## 🔒 Seguridad
 
@@ -98,6 +107,7 @@ El servidor escucha solo en `127.0.0.1`, valida la cabecera `Host` (anti DNS-reb
 |---|---|
 | "Instala Node.js o Deno" | Instala Node.js LTS y reinicia la app. |
 | Fallan descargas que antes funcionaban | Ajustes › **Actualizar motor** (YouTube cambia seguido) y reinicia. |
+| "El video ya no está disponible en YouTube" | El video fue retirado. Con *Buscar otra versión* activado (por defecto) la app baja la misma canción desde otro video. |
 | El auto no lee la USB | Debe estar en **FAT32** o **exFAT**; activa "Nombres sin tildes" para equipos antiguos. |
 | Algo raro | Revisa `.cache/crimson-drop.log`. |
 

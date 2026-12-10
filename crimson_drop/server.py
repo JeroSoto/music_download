@@ -18,11 +18,13 @@ import time
 import urllib.parse
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
-from . import __app_name__, __version__, config, drives, engine
+from . import __app_name__, __version__, config, drives, engine, procs
 from .engine import ApiError
 from .jobs import EventBus, JobManager
 
@@ -40,7 +42,19 @@ _MIME = {
     ".woff2": "font/woff2",
 }
 _MAX_BODY = 4 * 1024 * 1024
-_NO_WINDOW = 0x08000000 if config.IS_WINDOWS else 0
+_NO_WINDOW = procs.NO_WINDOW
+_PING_EVERY = 5  # s entre latidos del canal de eventos (la interfaz reconecta si faltan 3)
+
+# Las consultas a YouTube corren aparte con tiempo límite: la interfaz siempre recibe respuesta.
+_LOOKUPS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="lookup")
+
+
+def bounded(fn: Callable[..., Any], *args: Any, timeout: float, **kwargs: Any) -> Any:
+    future = _LOOKUPS.submit(fn, *args, **kwargs)
+    try:
+        return future.result(timeout=timeout)
+    except FutureTimeout as exc:
+        raise ApiError("YouTube está tardando demasiado en responder. Intenta de nuevo en un momento.", 504) from exc
 
 
 class App:
@@ -50,10 +64,11 @@ class App:
         self.port = port
         self.auto_exit = auto_exit
         self.bus = EventBus()
-        self.jobs = JobManager(self.bus, on_finished=self._job_finished)
         self.watcher = drives.DriveWatcher(self._drives_changed)
+        self.jobs = JobManager(self.bus, on_finished=self._job_finished, is_usb=self._is_usb)
         self.httpd: ThreadingHTTPServer | None = None
         self.stopping = threading.Event()
+        self.hold_until = 0.0
         self._zips: dict[str, tuple[Path, str, float]] = {}
         self._dialog_lock = threading.Lock()
         self._update_lock = threading.Lock()
@@ -70,22 +85,27 @@ class App:
     def stop(self) -> None:
         self.stopping.set()
         self.watcher.stop()
-        for job_id in list(self.jobs.jobs):
-            self.jobs.cancel([job_id])
+        self.jobs.close()
 
     def _warmup(self) -> None:
         engine.warmup()
         self.bus.publish("engine", engine.status())
+        self.jobs.prewarm()  # después del motor: ffmpeg ya está preparado para los trabajadores
+
+    def hold(self, seconds: float = 30) -> None:
+        """Otra ventana está por conectarse: no apagarse mientras tanto."""
+        self.hold_until = max(self.hold_until, time.monotonic() + seconds)
 
     def _idle_monitor(self) -> None:
         """Con --auto-exit: se apaga solo cuando cierras la ventana y no hay descargas."""
         started = idle_since = time.monotonic()
         while not self.stopping.wait(2):
-            if self.bus.count or self.jobs.active_count():
-                idle_since = time.monotonic()
+            now = time.monotonic()
+            if self.bus.count or self.jobs.active_count() or now < self.hold_until:
+                idle_since = now
                 continue
-            grace = 15 if self.bus.ever_connected else 120
-            if time.monotonic() - max(idle_since, started) > grace:
+            grace = 30 if self.bus.ever_connected else 120
+            if now - max(idle_since, started) > grace:
                 log.info("Sin ventanas abiertas: cerrando %s", __app_name__)
                 self.shutdown()
                 return
@@ -113,6 +133,10 @@ class App:
     def _job_finished(self, job) -> None:
         if job.status == "done":
             self.watcher.poke()  # refresca el espacio libre de la USB
+
+    def _is_usb(self, path: str) -> bool:
+        low = path.lower()
+        return any(low.startswith(d["path"].lower()) for d in self.watcher.current)
 
     def hello(self) -> dict[str, Any]:
         return {
@@ -146,27 +170,48 @@ class App:
 
     def pick_folder(self, initial: str | None) -> str | None:
         if not self._dialog_lock.acquire(blocking=False):
-            raise ApiError("Ya hay un selector de carpetas abierto.", 409)
+            raise ApiError("Ya hay un selector de carpetas abierto: búscalo en la barra de tareas.", 409)
         try:
-            import tkinter as tk
-            from tkinter import filedialog
-
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes("-topmost", True)
-            root.update()
-            chosen = filedialog.askdirectory(
-                parent=root,
-                initialdir=initial if initial and Path(initial).exists() else str(Path.home()),
-                title="Elige dónde guardar tu música",
-                mustexist=True,
+            # En un proceso aparte: tkinter dentro del servidor podía colgar o tumbar la app.
+            proc = subprocess.run(  # noqa: S603
+                [procs.python_exe(), "-m", "crimson_drop.dialogs", "folder", str(initial or "")],
+                cwd=str(config.ROOT_DIR), capture_output=True, timeout=900, creationflags=_NO_WINDOW, check=False,
             )
-            root.destroy()
-            return str(Path(chosen)) if chosen else None
-        except Exception as exc:
-            raise ApiError(f"No se pudo abrir el selector de carpetas: {exc}") from exc
+            out = proc.stdout.decode("utf-8", "replace").strip()
+            if proc.returncode != 0 or not out:
+                log.warning("Selector de carpetas: %s", proc.stderr.decode("utf-8", "replace")[-400:])
+                raise ApiError("No se pudo abrir el selector de carpetas.")
+            chosen = json.loads(out).get("path") or ""
+            return chosen or None
+        except subprocess.TimeoutExpired as exc:
+            raise ApiError("El selector de carpetas se cerró por inactividad.") from exc
+        except ValueError as exc:
+            raise ApiError("No se pudo leer la carpeta elegida.") from exc
         finally:
             self._dialog_lock.release()
+
+    @staticmethod
+    def load_window() -> dict[str, Any] | None:
+        try:
+            data = json.loads(config.WINDOW_FILE.read_text("utf-8"))
+            return data if isinstance(data, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
+    def save_window(params: dict[str, Any]) -> None:
+        """Recuerda tamaño y posición de la ventana para abrirla igual la próxima vez."""
+        try:
+            data = {k: int(params[k]) for k in ("w", "h", "x", "y")}
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ApiError("Datos de ventana inválidos.") from exc
+        if not (200 <= data["w"] <= 20000 and 200 <= data["h"] <= 20000):
+            raise ApiError("Tamaño de ventana inválido.")
+        data["max"] = bool(params.get("max"))
+        try:
+            config.WINDOW_FILE.write_text(json.dumps(data), "utf-8")
+        except OSError:
+            pass
 
     def make_zip(self, ids: list[str]) -> dict[str, Any]:
         files: list[Path] = []
@@ -198,13 +243,13 @@ class App:
             raise ApiError("La actualización ya está en curso.", 409)
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pip", "install", "-U", "--disable-pip-version-check", "yt-dlp[default]"],
+                [procs.python_exe(), "-m", "pip", "install", "-U", "--disable-pip-version-check", "yt-dlp[default]"],
                 capture_output=True, text=True, timeout=300, creationflags=_NO_WINDOW, check=False,
             )
             if proc.returncode != 0:
                 raise ApiError("No se pudo actualizar: " + (proc.stderr or proc.stdout).strip()[-300:])
             check = subprocess.run(
-                [sys.executable, "-c", "import yt_dlp.version as v; print(v.__version__)"],
+                [procs.python_exe(), "-c", "import yt_dlp.version as v; print(v.__version__)"],
                 capture_output=True, text=True, timeout=60, creationflags=_NO_WINDOW, check=False,
             )
             latest = check.stdout.strip() or "?"
@@ -232,6 +277,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "CrimsonDrop"
     sys_version = ""
+    timeout = 120  # conexiones inactivas o de un cliente congelado no retienen hilos para siempre
 
     @property
     def app(self) -> App:
@@ -354,13 +400,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "keep-alive")
             self.end_headers()
+            self.connection.settimeout(30)  # una ventana congelada no bloquea este hilo
             self._sse([("hello", self.app.hello())])
             while not self.app.stopping.is_set():
                 try:
-                    batch = [q.get(timeout=5)]  # el ping detecta pronto una ventana cerrada
+                    batch = [q.get(timeout=_PING_EVERY)]
                 except queue.Empty:
-                    self.wfile.write(b": ping\n\n")
-                    self.wfile.flush()
+                    # Latido visible para la interfaz: si dejan de llegar, ella misma reconecta.
+                    self._sse([("ping", {"t": int(time.time())})])
                     continue
                 while len(batch) < 64:  # agrupa ráfagas en una sola escritura
                     try:
@@ -412,6 +459,8 @@ def _ids(params: dict[str, Any]) -> list[str]:
 
 @route("GET", "/api/ping")
 def _ping(h: Handler, p: dict[str, Any]) -> Any:
+    if p.get("hold"):
+        h.app.hold()  # otra ventana viene en camino: no apagarse justo ahora
     return {"app": "crimson-drop", "version": __version__}
 
 
@@ -422,12 +471,16 @@ def _state(h: Handler, p: dict[str, Any]) -> Any:
 
 @route("GET", "/api/search")
 def _search(h: Handler, p: dict[str, Any]) -> Any:
-    return {"entries": engine.search(p.get("q", ""), int(p.get("n") or 18))}
+    try:
+        limit = int(p.get("n") or 18)
+    except ValueError:
+        limit = 18
+    return {"entries": bounded(engine.search, p.get("q", ""), limit, timeout=30)}
 
 
 @route("POST", "/api/resolve")
 def _resolve(h: Handler, p: dict[str, Any]) -> Any:
-    return engine.resolve(str(p.get("url") or ""), playlist=bool(p.get("playlist")))
+    return bounded(engine.resolve, str(p.get("url") or ""), playlist=bool(p.get("playlist")), timeout=45)
 
 
 @route("POST", "/api/jobs")
@@ -466,8 +519,8 @@ def _settings(h: Handler, p: dict[str, Any]) -> Any:
 
 @route("GET", "/api/drives")
 def _drives(h: Handler, p: dict[str, Any]) -> Any:
-    h.app.watcher.poke()
-    return {"drives": drives.list_drives()}
+    h.app.watcher.poke()  # el vigilante relee en segundo plano; nunca bloquea la respuesta
+    return {"drives": h.app.watcher.current}
 
 
 @route("POST", "/api/open")
@@ -496,6 +549,12 @@ def _eject(h: Handler, p: dict[str, Any]) -> Any:
     h.app.watcher.poke()
     if not ok:
         raise ApiError("Windows no pudo expulsarla: cierra las ventanas que la estén usando y reintenta.", 409)
+    return {"ok": True}
+
+
+@route("POST", "/api/window")
+def _window(h: Handler, p: dict[str, Any]) -> Any:
+    h.app.save_window(p)
     return {"ok": True}
 
 

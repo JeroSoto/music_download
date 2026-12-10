@@ -75,8 +75,6 @@ def warmup() -> None:
     started = time.perf_counter()
     try:
         ytdlp()
-        from . import downloader  # noqa: F401  (precarga postprocesadores)
-
         config.ffmpeg_location()
         config.js_runtimes()
     except Exception:  # pragma: no cover
@@ -332,14 +330,123 @@ _ERRORS = (
     (("live event will begin", "premieres in", "is offline", "this live event"), "Es un directo o estreno que aún no se puede descargar."),
     (("ffmpeg", "ffprobe"), "Falta ffmpeg para convertir el archivo. Reinstala las dependencias."),
     (("no space left", "errno 28", "disk full"), "No queda espacio en el destino."),
+    (("device is not ready", "winerror 21", "winerror 1167", "dispositivo no está listo", "no such device"), "Se desconectó la USB durante la copia. Conéctala y pulsa reintentar."),
     (("permission denied", "errno 13", "access is denied", "read-only file system"), "No hay permiso para escribir en el destino (¿USB protegida?)."),
     (("requested format is not available", "no video formats"), "No hay un formato compatible para este video."),
     (("unsupported url",), "Ese enlace no es compatible."),
     (("http error 403", "403: forbidden"), "YouTube rechazó la descarga (403). Actualiza el motor y reintenta."),
     (("http error 429", "too many requests"), "Demasiadas solicitudes: YouTube pidió una pausa. Reintenta en unos minutos."),
-    (("video unavailable", "is not available", "has been removed", "no longer available"), "El video ya no está disponible."),
-    (("getaddrinfo", "timed out", "connection", "network is unreachable", "temporary failure"), "Problema de conexión a internet."),
+    (("video unavailable", "video no disponible", "is not available", "has been removed", "no longer available", "account associated with this video has been terminated", "copyright claim"), "El video ya no está disponible en YouTube."),
+    (("file too large", "errno 27", "efbig"), "El archivo pesa más de 4 GB y la USB está en FAT32: formatéala en exFAT."),
+    (("getaddrinfo", "timed out", "connection", "network is unreachable", "temporary failure", "incompleteread", "remote end closed"), "Problema de conexión a internet."),
 )
+
+# Qué hacer ante cada fallo: buscar otra versión, reintentar solo, o rendirse y avisar.
+_UNAVAILABLE = (
+    "private video", "video privado", "video unavailable", "video no disponible", "is not available",
+    "has been removed", "no longer available", "not available in your country", "geo restrict",
+    "geo-restrict", "members-only", "join this channel", "confirm your age", "age-restricted",
+    "inappropriate for some users", "account associated with this video has been terminated",
+    "copyright claim",
+)
+_TRANSIENT = (
+    "getaddrinfo", "timed out", "timeout", "connection", "network is unreachable", "temporary failure",
+    "incompleteread", "remote end closed", "http error 500", "http error 502", "http error 503",
+    "http error 504", "ssl", "errno 10054", "errno 10060",
+)
+
+
+def classify(exc: BaseException | str) -> str:
+    """'unavailable' (buscar otra versión), 'transient' (reintentar) o 'fatal'."""
+    low = _ANSI.sub("", str(exc)).lower()
+    if "requested format" in low or "no space left" in low or "errno 28" in low:
+        return "fatal"
+    if any(n in low for n in _UNAVAILABLE):
+        return "unavailable"
+    if any(n in low for n in _TRANSIENT):
+        return "transient"
+    return "fatal"
+
+
+# ── Otra versión de una canción que ya no existe ────────────────────────────────
+
+_FILLER = {"feat", "ft", "featuring", "con", "with", "x", "y", "and", "the", "el", "la", "los", "las", "de", "del"}
+_UNWANTED = (
+    "live", "en vivo", "cover", "karaoke", "instrumental", "8d", "slowed", "reverb", "sped up", "nightcore",
+    "remix", "acoustic", "acustico", "acústico", "reaccion", "reacción", "reaction", "tutorial", "bass boosted",
+    "1 hour", "1 hora", "mix",
+)
+
+
+def _tokens(text: str | None) -> set[str]:
+    import unicodedata
+
+    folded = unicodedata.normalize("NFKD", (text or "").lower())
+    folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
+    words = re.sub(r"[^a-z0-9]+", " ", folded).split()
+    return {w for w in words if w not in _FILLER}
+
+
+def _coverage(target: set[str], text: str | None) -> float:
+    if not target:
+        return 0.0
+    return len(target & _tokens(text)) / len(target)
+
+
+def _unwanted(original: str, candidate: str) -> bool:
+    """Evita cambiar la canción original por un en vivo, un cover, un remix..."""
+    original, candidate = original.lower(), candidate.lower()
+    return any(re.search(rf"\b{re.escape(w)}\b", candidate) and w not in original for w in _UNWANTED)
+
+
+def find_alternatives(title: str, channel: str, exclude: str | None = None, limit: int = 4) -> list[dict[str, Any]]:
+    """Busca la misma canción subida en otro video (YouTube Music primero, luego YouTube)."""
+    from . import naming
+
+    meta = naming.describe(title or "", channel or "", clean=True)
+    track = meta.track or naming.clean_title(title or "")
+    artist = meta.artist or ""
+    want_track, want_artist = _tokens(track), _tokens(artist)
+    if not want_track:
+        return []
+    query = " ".join(part for part in (artist, track) if part)[:120]
+    scored: dict[str, tuple[float, dict[str, Any]]] = {}
+
+    def consider(raw: dict[str, Any], score: float) -> None:
+        entry = _entry(raw)
+        vid = raw.get("id")
+        if not entry or not vid or vid == exclude or _unwanted(title or "", entry["title"]):
+            return
+        if vid not in scored or scored[vid][0] < score:
+            scored[vid] = (score, entry)
+
+    # 1) YouTube Music: canciones oficiales. Solo trae el título, la búsqueda ya filtra el artista.
+    try:
+        info = _flat_extract(f"https://music.youtube.com/search?q={urllib.parse.quote_plus(query)}#songs", limit=6)
+        for rank, raw in enumerate(info.get("entries") or []):
+            cover = _coverage(want_track, raw.get("title"))
+            if cover >= 0.8:
+                consider(raw | {"ie_key": "Youtube"}, 1.2 + cover - rank * 0.05)
+    except ApiError:
+        pass
+
+    # 2) YouTube normal: comprueba también que el artista aparezca en el título o el canal.
+    if len(scored) < limit:
+        try:
+            info = _flat_extract(f"ytsearch8:{query}", limit=8)
+            for rank, raw in enumerate(info.get("entries") or []):
+                if raw.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+                    continue
+                text = f"{raw.get('title') or ''} {raw.get('channel') or raw.get('uploader') or ''}"
+                cover = _coverage(want_track, raw.get("title"))
+                by = _coverage(want_artist, text) if want_artist else 1.0
+                if cover >= 0.8 and by >= 0.5:
+                    consider(raw, 0.7 * cover + 0.3 * by - rank * 0.03)
+        except ApiError:
+            pass
+
+    ranked = sorted(scored.values(), key=lambda item: item[0], reverse=True)
+    return [entry for _, entry in ranked[:limit]]
 
 
 def friendly_error(exc: BaseException | str) -> str:

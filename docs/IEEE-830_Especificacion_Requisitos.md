@@ -6,7 +6,7 @@
 
 ### Ficha del documento
 * **Nombre del proyecto:** Crimson Drop (antes "YouTube & Free Music USB Downloader")
-* **Versión:** 2.0.0
+* **Versión:** 2.1.0
 * **Fecha:** 10 de diciembre de 2026
 * **Estado:** Especificación vigente (reemplaza a la v1.0.0)
 * **Destinatarios:** desarrolladores en VS Code, usuarios finales, evaluadores
@@ -16,6 +16,7 @@
 |:--|:--|:--|
 | 1.0.0 | 09/12/2026 | Maqueta web estática: generaba archivos de ejemplo, no descargaba contenido real. |
 | 2.0.0 | 10/12/2026 | Aplicación real: motor local yt-dlp + ffmpeg, descarga directa a USB, búsqueda integrada, interfaz *glass* negro/rojo/blanco. Se retira la "biblioteca libre" simulada (sustituida por la búsqueda real). |
+| 2.1.0 | 10/12/2026 | Estabilidad: descargas en procesos aislados con vigilante anti-cuelgues, cancelación inmediata, reintentos automáticos, copia a la USB con progreso y escritura atómica, otra versión si el video fue retirado, tiempos límite en toda consulta, reconexión automática de la interfaz y ventana adaptable a cualquier tamaño. |
 
 ---
 
@@ -126,6 +127,9 @@ Usuarios sin conocimientos técnicos que preparan música para el auto, fiestas 
 | **RF-16** | Expulsión segura | Expulsar la USB desde la app cuando no haya descargas activas (Windows). | Media |
 | **RF-17** | Persistencia | Conservar ajustes y cola entre sesiones. | Media |
 | **RF-18** | Actualizar motor | Actualizar yt-dlp desde Ajustes. | Media |
+| **RF-19** | Otra versión | Si el video fue retirado o está bloqueado, buscar la misma canción en otro video (YouTube Music primero) sin aceptar en vivo, covers ni remixes que la original no fuera; desactivable. | Alta |
+| **RF-20** | Copia a la USB con progreso | Mostrar % y velocidad al copiar al destino, comprobar espacio antes de empezar y no dejar nunca un archivo a medias (`.part` + renombrado final). | Alta |
+| **RF-21** | Ventana adaptable | La interfaz debe funcionar de 320 px a 4K y en ventanas bajas; la ventana abre ajustada a la pantalla y recuerda tamaño y posición. | Alta |
 
 ### 3.3 Requisitos no funcionales
 
@@ -135,6 +139,13 @@ Usuarios sin conocimientos técnicos que preparan música para el auto, fiestas 
 * **RNF-03:** la resolución de un video individual de YouTube debe tardar < 1 s (oEmbed; medido: ~0,3 s).
 * **RNF-04:** la interfaz no debe bloquearse con colas de 500+ pistas: render con claves, repintado por `requestAnimationFrame` y `content-visibility`.
 * **RNF-05:** la conversión se realiza en disco local y el resultado se mueve a la USB al final.
+
+#### 3.3.1-b Confiabilidad (la app no puede quedarse pegada)
+* **RNF-16:** cada descarga corre en un proceso propio; cancelar debe terminarlo (con ffmpeg/node) en < 1 s (medido: ~0,06 s).
+* **RNF-17:** un vigilante reinicia una descarga sin avance (90 s descargando, 150 s analizando, 120 s copiando; procesado proporcional a la duración), hasta 3 intentos; los fallos de red se reintentan solos.
+* **RNF-18:** toda consulta a YouTube tiene tiempo límite (búsqueda 30 s, enlace/playlist 45 s) y toda petición de la interfaz también.
+* **RNF-19:** la interfaz detecta un canal de eventos muerto (latido cada 5 s) y se reconecta y resincroniza sola.
+* **RNF-20:** si la app se cierra de golpe, no quedan procesos huérfanos (Job Object de Windows).
 
 #### 3.3.2 Usabilidad
 * **RNF-06:** añadir un enlace y descargarlo debe requerir como máximo 2 acciones (pegar + Descargar), o 1 con "Auto".
@@ -164,6 +175,10 @@ Usuarios sin conocimientos técnicos que preparan música para el auto, fiestas 
 | RF-10 | Tras cancelar no quedan archivos parciales ni temporales. | Prueba manual + revisión de carpetas |
 | RF-12, RF-13 | Casos de `tests/test_naming.py`. | Pruebas unitarias |
 | RNF-09, RNF-10 | POST sin cabecera → 403; Host ajeno → 403; `../` → 404. | Pruebas con `curl` |
+| RF-19 | Un video retirado ("Video unavailable") termina como "✓ Listo · otra versión" con la canción correcta. | Prueba real + `tests/test_transfer.py` |
+| RF-20 | Copia entre discos con progreso, sin `.part` sobrante si falla; error claro sin espacio. | `tests/test_transfer.py` |
+| RF-21 | Sin desbordes de 320×600 a 2560×1300; botón Descargar siempre visible o alcanzable. | Prueba de IU en varios tamaños |
+| RNF-16, RNF-17, RNF-20 | Cancelar mata también a los nietos; una descarga colgada se reinicia y luego falla con mensaje claro. | `tests/test_reliability.py` |
 
 ---
 

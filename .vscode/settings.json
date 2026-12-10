@@ -10,6 +10,12 @@
     ".venv": true,
     ".cache": true
   },
+  "files.watcherExclude": {
+    "**/.venv/**": true,
+    "**/.cache/**": true,
+    "**/__pycache__/**": true
+  },
+  "python.analysis.exclude": ["**/.venv", "**/.cache"],
   "editor.tabSize": 2,
   "[python]": { "editor.tabSize": 4 },
   "files.trimTrailingWhitespace": true,
