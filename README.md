@@ -1,94 +1,110 @@
-# 🎵 YouTube & Free Music USB Downloader - VSCode Project
+# 🩸 Crimson Drop
 
-Una aplicación web moderna, ultra rápida e intuitiva diseñada para convertir, buscar y descargar canciones o playlists de YouTube y bibliotecas de música libre, empaquetándolas en un archivo **.ZIP** de descarga directa para cargarlas fácilmente en cualquier memoria **USB**.
+> **De YouTube a tu USB, en un toque.**
+> Pega un enlace (o busca una canción), elige tu memoria USB y pulsa **Descargar**. Crimson Drop baja el audio en MP3 o el video en MP4, lo etiqueta, le pone portada y lo deja listo para el auto, la tele o el reproductor.
 
----
-
-## 🌟 Características Principales
-
-* ⚡ **Carga Inmediata y Ultra Ligera:** Construida con HTML5, CSS3 y JavaScript puro (Vanilla ES6+). Sin frameworks pesados ni dependencias complejas.
-* 🔗 **Procesamiento de Enlaces de YouTube:** Pega enlaces individuales o playlists completas de YouTube de forma sencilla.
-* 🎵 **Selector de Formato Flexible:** Elige entre descargar audio en **MP3** o video en **MP4** con un solo clic.
-* 🎧 **Buscador de Música Libre Integrado:** Explora y escucha canciones de bibliotecas libres de derechos de autor (*Royalty-Free*) clasificadas por género o palabra clave.
-* 📦 **Empaquetador a Archivo .ZIP:** Descarga todas tus canciones seleccionadas juntas en un solo archivo comprimido listo para descomprimir o guardar en tu memoria USB.
-* 💾 **Optimizado para Memorias USB:** Diseñado específicamente para que cualquier persona pueda preparar su música para autos, reproductores portátiles o eventos sin complicaciones.
-* 📑 **Documentado bajo Estándar IEEE-830:** Incluye la especificación técnica formal en el archivo `IEEE-830_Especificacion_Requisitos.md`.
+Interfaz *glass* en negro, rojo y blanco, motor real de descargas (yt-dlp + ffmpeg) y detección de memorias USB en vivo. Pensada para abrirse al instante y no trabarse nunca, aunque la cola tenga cientos de canciones.
 
 ---
 
-## 📁 Estructura del Proyecto en VSCode
+## ✨ Qué hace
 
-Al abrir este proyecto en Visual Studio Code, encontrarás la siguiente organización modular de archivos:
+| | |
+|---|---|
+| ⚡ **Pegar y listo** | Pega un enlace con <kbd>Ctrl</kbd>+<kbd>V</kbd> en cualquier parte, arrástralo a la ventana o escríbelo. Aparece en la cola al instante con su miniatura. |
+| 🔎 **Buscador integrado** | Escribe un artista o canción y busca en YouTube sin salir de la app (con atajos: Reggaetón, Lofi, Rock en español…). |
+| 📜 **Playlists y mixes** | Abre playlists completas (cientos de videos en ~2 s) y elige cuáles quieres. También mixes, Shorts, YouTube Music, SoundCloud y +1000 sitios. |
+| 💾 **Directo a la USB** | Detecta tu memoria al conectarla, la elige como destino, muestra el espacio libre y te avisa si está en NTFS (muchos autos no lo leen). |
+| 🎵 **MP3 perfecto para el auto** | 128–320 kbps, etiquetas ID3v2.3 + ID3v1, portada JPEG cuadrada, artista/título limpios ("Artista - Canción" sin "(Official Video)"). |
+| 🎬 **MP4 compatible** | Prioriza H.264 + AAC (lo que leen autos, TVs y consolas) hasta 1080p. |
+| 🔢 **Orden garantizado** | Numeración opcional "01 - …" que continúa donde quedó, y una carpeta por playlist. |
+| 🚀 **Rápida** | Descargas en paralelo (1–6), todo se procesa en el disco local y se copia a la USB al final (convertir sobre la USB es lentísimo). |
+| ⏏️ **Expulsar seguro** | Expulsa la USB desde la app cuando termina. |
+| 📦 **ZIP** | Empaqueta lo descargado en un .zip (sin recomprimir: se crea al instante). |
+
+---
+
+## 🚀 Uso rápido (Windows)
+
+1. Instala **Python 3.10+** (marca *Add python.exe to PATH*) y **Node.js LTS** (YouTube lo exige para descargar).
+2. Haz doble clic en **`Crimson Drop.bat`**.
+   - La primera vez instala todo solo (1–2 min).
+   - Después abre en ~1 segundo, en su propia ventana, sin consola.
+   - Al cerrar la ventana, el motor se apaga solo (si quedan descargas, espera a que terminen).
+
+---
+
+## 🧑‍💻 Abrir y ejecutar en VS Code
+
+1. `Archivo › Abrir carpeta…` → esta carpeta. Acepta las extensiones recomendadas (Python).
+2. `Terminal › Ejecutar tarea…` → **Crimson Drop: instalar dependencias** (solo la primera vez).
+3. Pulsa **F5** (configuración *Crimson Drop*) para ejecutar con depurador, o la tarea **Crimson Drop: ejecutar**.
+
+O desde la terminal:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m crimson_drop
+```
+
+Opciones: `--no-window` (no abre ventana), `--port 8765`, `--auto-exit` (se cierra con la ventana), `--verbose`.
+
+Pruebas: tarea **Crimson Drop: pruebas** o `python -m unittest discover -s tests -v`.
+
+---
+
+## 🗂️ Estructura
 
 ```text
-youtube-usb-downloader/
-│
-├── index.html                           # Interfaz principal SPA (Carga Instantánea)
-├── README.md                            # Guía completa de uso y configuración para VSCode
-├── IEEE-830_Especificacion_Requisitos.md # Documento técnico formal de Requisitos (IEEE-830)
-│
-├── css/
-│   └── styles.css                       # Estilos modernos con variables CSS, animaciones y diseño adaptable
-│
-└── js/
-    ├── app.js                           # Controlador principal de la UI e interacciones
-    ├── youtube.js                       # Módulo de ingesta y procesamiento de enlaces YouTube
-    ├── free-music.js                    # Módulo de exploración y reproducción de música libre
-    └── zip-exporter.js                  # Empaquetador de archivos ZIP para exportación a USB
+├── Crimson Drop.bat            # Lanzador de doble clic (instala la 1.ª vez y abre la app)
+├── requirements.txt            # yt-dlp[default] + imageio-ffmpeg (ffmpeg incluido)
+├── crimson_drop/
+│   ├── __main__.py             # Arranque, instancia única y ventana tipo app (Edge/Chrome --app)
+│   ├── server.py               # Servidor HTTP local (stdlib): API JSON + eventos en vivo (SSE)
+│   ├── jobs.py                 # Cola con concurrencia regulable, cancelación y reintentos
+│   ├── downloader.py           # yt-dlp + ffmpeg: formatos, etiquetas, portada, nombres
+│   ├── engine.py               # Resolver enlaces, búsqueda con caché y errores en español
+│   ├── naming.py               # Limpieza de títulos y nombres seguros para FAT32/autos
+│   ├── drives.py               # Detección de USB en vivo, espacio libre y expulsión
+│   ├── config.py               # Rutas, ffmpeg y runtime JS
+│   └── static/                 # Interfaz: HTML + CSS + módulos JS (sin frameworks ni build)
+│       ├── index.html
+│       ├── css/app.css
+│       └── js/ (main, api, store, queue, finder, dest, settings, util)
+├── tests/test_naming.py        # Pruebas unitarias
+├── docs/IEEE-830_Especificacion_Requisitos.md
+└── .vscode/                    # Depuración (F5), tareas y ajustes del proyecto
 ```
 
 ---
 
-## 🚀 Cómo Abrir y Ejecutar el Proyecto en VSCode
+## ⚙️ Cómo está optimizada
 
-### Opción 1: Con la extensión Live Server (Recomendado)
-1. Abre **Visual Studio Code**.
-2. Ve a `Archivo > Abrir carpeta...` y selecciona la carpeta del proyecto (`youtube-usb-downloader`).
-3. Instala la extensión **Live Server** (creada por *Ritwick Dey*) desde el panel de extensiones de VSCode (`Ctrl+Shift+X` o `Cmd+Shift+X`).
-4. Haz clic derecho sobre el archivo `index.html` en el explorador de archivos y selecciona **"Open with Live Server"**.
-5. Tu navegador predeterminado se abrirá automáticamente cargando la aplicación al instante.
+- **Arranque instantáneo:** la interfaz carga en milisegundos (~115 KB, sin fuentes ni librerías externas); yt-dlp se precarga en segundo plano (~0,5 s).
+- **Feedback inmediato:** un video pegado aparece en la cola al instante con su miniatura; el título llega en ~200 ms (oEmbed) sin esperar la extracción completa de yt-dlp.
+- **Interfaz que no se traba:** la cola usa render con claves y repintado agrupado por `requestAnimationFrame`; solo se toca el DOM que cambia. Las listas largas usan `content-visibility`.
+- **Glass eficiente:** el fondo es estático (degradados), así el desenfoque de los paneles no se recalcula en cada fotograma; las animaciones solo usan `transform`/`opacity`.
+- **Eventos en vivo (SSE):** sin sondeos; el progreso se limita a ~6 actualizaciones/s por pista y se envía en lotes.
+- **Descarga inteligente:** procesamiento en disco local + traslado final a la USB, fragmentos concurrentes, reintentos automáticos y salto de archivos que ya existen.
 
-### Opción 2: Apertura Directa en el Navegador
-1. Navega en el explorador de tu sistema hasta la carpeta del proyecto.
-2. Haz doble clic en el archivo `index.html` (se abrirá directamente en Chrome, Edge, Firefox o Safari).
+## 🔒 Seguridad
 
----
+El servidor escucha solo en `127.0.0.1`, valida la cabecera `Host` (anti DNS-rebinding), exige una cabecera propia en cada POST (anti CSRF) y bloquea rutas fuera de `static/`. Los títulos de videos nunca se insertan como HTML.
 
-## 📖 Guía de Uso Paso a Paso
+## 🩹 Problemas comunes
 
-### 1. Subir Enlaces o Playlists de YouTube
-* Pega el enlace de un video o de una lista de reproducción en el campo principal.
-* Haz clic en **"Procesar Enlace"** o presiona `Enter`.
-* El sistema validará el enlace y agregará los elementos a la **Cola de Descarga**.
-
-### 2. Buscar Canciones Libres de Derechos
-* Haz clic en la pestaña **"Biblioteca Libre"**.
-* Introduce un género (ej. *Chill*, *Rock*, *Electronic*, *Acoustic*) o palabra clave.
-* Presiona el botón de **reproducción/preescucha** para escuchar la pista.
-* Haz clic en **"Añadir a mi USB"** para incluirla en tu paquete.
-
-### 3. Seleccionar Formato y Descargar Paquete ZIP
-* En el panel derecho de la interfaz, selecciona tu formato preferido: **MP3 (Solo Audio)** o **MP4 (Video Completo)**.
-* Haz clic en el botón principal **"📦 Crear Archivo .ZIP para USB"**.
-* El navegador generará y descargará el archivo comprimido (ejemplo: `Mis_Canciones_USB.zip`).
-
-### 4. Transferir a tu Memoria USB
-1. Conecta tu memoria USB a tu computadora.
-2. Abre la carpeta de descargas de tu navegador y localiza el archivo `.zip`.
-3. Arrastra o copia el archivo `.zip` (o extrae sus canciones) directamente a la unidad de tu memoria USB.
-4. ¡Listo! Ya tienes tu música lista para reproducir en cualquier equipo.
+| Síntoma | Solución |
+|---|---|
+| "Instala Node.js o Deno" | Instala Node.js LTS y reinicia la app. |
+| Fallan descargas que antes funcionaban | Ajustes › **Actualizar motor** (YouTube cambia seguido) y reinicia. |
+| El auto no lee la USB | Debe estar en **FAT32** o **exFAT**; activa "Nombres sin tildes" para equipos antiguos. |
+| Algo raro | Revisa `.cache/crimson-drop.log`. |
 
 ---
 
-## 🛠️ Tecnologías Utilizadas
+## ⚖️ Uso responsable
 
-* **HTML5 Semantic Markup:** Carga ultrarrápida y estructura accesible.
-* **CSS3 Flexbox & Grid:** Diseño responsive moderno en modo oscuro con soporte para pantallas táctiles y de escritorio.
-* **JavaScript ES6+ (Vanilla):** Lógica modular sin bundlers ni frameworks pesados.
-* **JSZip Library Standard:** Generación dinámica y compresión de archivos ZIP en el lado del cliente.
-* **Font Awesome & Google Fonts (Inter):** Iconografía clara y tipografía limpia.
+Descarga solo contenido propio, libre de derechos o cuyo uso personal esté permitido. Respeta los derechos de autor y los términos de servicio de cada plataforma.
 
----
-
-## 📄 Licencia y Documentación Técnica
-* Para ver la especificación formal de requisitos de software (SRS) redactada según el estándar **IEEE Std 830-1998**, consulta el archivo `IEEE-830_Especificacion_Requisitos.md` dentro de esta misma carpeta.
+La especificación formal de requisitos (IEEE Std 830-1998) está en [`docs/IEEE-830_Especificacion_Requisitos.md`](docs/IEEE-830_Especificacion_Requisitos.md).

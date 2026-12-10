@@ -1,0 +1,42 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Crimson Drop: instalar dependencias",
+      "type": "shell",
+      "windows": {
+        "command": "if (-not (Test-Path .venv)) { py -3 -m venv .venv }; .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check -r requirements.txt"
+      },
+      "linux": { "command": "[ -d .venv ] || python3 -m venv .venv; ./.venv/bin/python -m pip install -r requirements.txt" },
+      "osx": { "command": "[ -d .venv ] || python3 -m venv .venv; ./.venv/bin/python -m pip install -r requirements.txt" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Crimson Drop: ejecutar",
+      "type": "shell",
+      "windows": { "command": ".\.venv\Scripts\python.exe -m crimson_drop" },
+      "linux": { "command": "./.venv/bin/python -m crimson_drop" },
+      "osx": { "command": "./.venv/bin/python -m crimson_drop" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Crimson Drop: actualizar motor (yt-dlp)",
+      "type": "shell",
+      "windows": { "command": ".\.venv\Scripts\python.exe -m pip install -U \"yt-dlp[default]\"" },
+      "linux": { "command": "./.venv/bin/python -m pip install -U 'yt-dlp[default]'" },
+      "osx": { "command": "./.venv/bin/python -m pip install -U 'yt-dlp[default]'" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Crimson Drop: pruebas",
+      "type": "shell",
+      "windows": { "command": ".\.venv\Scripts\python.exe -m unittest discover -s tests -v" },
+      "linux": { "command": "./.venv/bin/python -m unittest discover -s tests -v" },
+      "osx": { "command": "./.venv/bin/python -m unittest discover -s tests -v" },
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

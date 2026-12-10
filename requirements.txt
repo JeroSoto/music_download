@@ -1,0 +1,4 @@
+# Motor de descargas (incluye yt-dlp-ejs, mutagen, certifi, brotli y websockets)
+yt-dlp[default]>=2026.12.6
+# ffmpeg empaquetado: no hace falta instalarlo a mano (si ya tienes ffmpeg en el PATH, se usa ese)
+imageio-ffmpeg>=0.6
