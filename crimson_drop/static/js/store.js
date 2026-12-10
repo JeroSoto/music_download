@@ -14,6 +14,7 @@ const DEFAULTS = Object.freeze({
   parallel: 3,
   autoStart: false,
   substitute: true,
+  smoothScroll: true,
 });
 
 export const ACTIVE = new Set(['queued', 'fetching', 'downloading', 'processing', 'saving']);

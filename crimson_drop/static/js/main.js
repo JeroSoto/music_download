@@ -6,8 +6,10 @@ import { applyJob, hydrate, initQueue, startDownloads } from './queue.js';
 import { focusOmnibox, handleText, initFinder } from './finder.js';
 import { initDest, setDrives } from './dest.js';
 import { initSettings, setEngine } from './settings.js';
+import { initSmoothScroll } from './smooth.js';
 import { $, isEditable } from './util.js';
 
+initSmoothScroll();
 initQueue();
 initDest();
 initFinder();
