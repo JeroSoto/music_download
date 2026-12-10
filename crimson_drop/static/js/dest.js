@@ -75,7 +75,7 @@ function select(path) {
 async function pickFolder() {
   els.pick.disabled = true;
   try {
-    const { path } = await api.post('/api/pick-folder', { initial: state.settings.dest });
+    const { path } = await api.post('/api/pick-folder', { initial: state.settings.dest }, { timeout: 0 });
     if (path) {
       setSetting('customDir', path);
       select(path);
@@ -147,6 +147,9 @@ function render() {
     opts.push(option({ path: custom, iconName: 'folder', name: 'Carpeta elegida', sub: custom }));
   }
   els.list.replaceChildren(...opts);
+  // En ventanas bajas la lista se desplaza: que el destino elegido quede siempre a la vista.
+  const chosen = els.list.querySelector('[aria-checked="true"]');
+  if (chosen) els.list.scrollTop = Math.max(0, chosen.offsetTop - els.list.offsetTop - (els.list.clientHeight - chosen.offsetHeight) / 2);
   updateInfo();
 }
 

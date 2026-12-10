@@ -49,7 +49,8 @@ def _setup_logging(verbose: bool) -> None:
 
 def _already_running(port: int) -> bool:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=0.6) as resp:
+        # hold=1: la instancia abierta espera a esta nueva ventana en vez de apagarse justo ahora.
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping?hold=1", timeout=1.5) as resp:
             return json.load(resp).get("app") == "crimson-drop"
     except Exception:
         return False
@@ -74,12 +75,56 @@ def _browser_candidates() -> list[str]:
     return [p for p in (shutil.which(n) for n in names) if p]
 
 
+def _screen() -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]] | None:
+    """(área de trabajo de la pantalla principal, escritorio virtual) en píxeles lógicos."""
+    if not config.IS_WINDOWS:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    rect = wintypes.RECT()
+    if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):  # SPI_GETWORKAREA
+        return None
+    work = (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+    virtual = tuple(user32.GetSystemMetrics(i) for i in (76, 77, 78, 79))  # escritorio con todos los monitores
+    return work, virtual  # type: ignore[return-value]
+
+
+def window_geometry(saved: dict | None, screen=None) -> list[str]:
+    """Tamaño y posición de la ventana: la última que usaste, o una que quepa en tu pantalla."""
+    screen = screen if screen is not None else _screen()
+    if not screen:
+        return ["--window-size=1380,900"]
+    (wx, wy, ww, wh), (vx, vy, vw, vh) = screen
+    w = max(min(1380, int(ww * 0.92)), min(480, ww))
+    h = max(min(900, int(wh * 0.92)), min(520, wh))
+    x, y = wx + (ww - w) // 2, wy + (wh - h) // 2
+    maximized = False
+    if saved:
+        try:
+            w = min(max(int(saved["w"]), 360), vw)
+            h = min(max(int(saved["h"]), 400), vh)
+            # Que al menos un buen trozo quede visible aunque hayas desconectado un monitor.
+            x = min(max(int(saved["x"]), vx - w + 160), vx + vw - 160)
+            y = min(max(int(saved["y"]), vy), vy + vh - 120)
+            maximized = bool(saved.get("max"))
+        except (KeyError, TypeError, ValueError):
+            pass
+    args = [f"--window-size={w},{h}", f"--window-position={x},{y}"]
+    if maximized:
+        args.append("--start-maximized")
+    return args
+
+
 def open_window(url: str) -> None:
     """Abre la app en una ventana dedicada; si no hay navegador Chromium, en una pestaña."""
+    geometry = window_geometry(App.load_window())
+    app_url = f"{url}?app=1"  # la página sabe que es la ventana propia y recuerda su tamaño
     for exe in _browser_candidates():
         try:
             subprocess.Popen(
-                [exe, f"--app={url}", "--window-size=1380,900", "--no-default-browser-check"],
+                [exe, f"--app={app_url}", *geometry, "--no-default-browser-check"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             return

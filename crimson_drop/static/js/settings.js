@@ -84,7 +84,7 @@ async function updateEngine() {
   btn.disabled = true;
   label.textContent = 'Actualizando…';
   try {
-    const res = await api.post('/api/engine/update');
+    const res = await api.post('/api/engine/update', {}, { timeout: 330000 });
     toast(res.restart
       ? `Motor actualizado a ${res.version}. Cierra y vuelve a abrir Crimson Drop para usarlo.`
       : `Ya tienes la última versión (${res.version}).`, { type: 'ok', timeout: 7000 });

@@ -19,6 +19,7 @@ const ACTIONS = {
   fetching: ['stop', 'Cancelar'],
   downloading: ['stop', 'Cancelar'],
   processing: ['stop', 'Cancelar'],
+  saving: ['stop', 'Cancelar'],
   done: ['folder', 'Mostrar en la carpeta'],
   error: ['retry', 'Reintentar'],
   cancelled: ['retry', 'Reintentar'],
@@ -51,6 +52,8 @@ export function initQueue() {
     if (els.auto.checked) startDownloads({ quiet: true });
   });
   on('dest', paintFooter);
+  // Al volver a la ventana se pinta enseguida lo que avanzó mientras estaba minimizada.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && dirty.size) flush(); });
   renderQueue();
 }
 
@@ -121,14 +124,15 @@ function removeItems(items) {
 }
 
 // ── Eventos del servidor ───────────────────────────────────────────────────
-const JOB_FIELDS = ['status', 'stage', 'progress', 'speed', 'eta', 'size', 'filepath', 'error', 'existed'];
-const META_STATES = new Set(['downloading', 'processing', 'done']);
+const JOB_FIELDS = ['status', 'stage', 'progress', 'speed', 'eta', 'size', 'filepath', 'error', 'existed', 'note'];
+const META_STATES = new Set(['downloading', 'processing', 'saving', 'done']);
 
 export function applyJob(job) {
   if (deadJobs.has(job.id)) return;
   let item = jobIndex.get(job.id);
   if (!item) {
-    item = state.queue.find((i) => i.key === job.key && !i.jobId && i.status === 'queued');
+    // Respuesta y evento pueden cruzarse: se enlaza por clave a la fila que espera ese trabajo.
+    item = state.queue.find((i) => i.key === job.key && !i.jobId && (i.status === 'queued' || i.status === 'pending'));
     if (!item) return;
     item.jobId = job.id;
     jobIndex.set(job.id, item);
@@ -190,7 +194,7 @@ export async function startDownloads({ only, quiet = false } = {}) {
         thumb: i.thumb, duration: i.duration, fmt: i.fmt, playlist: i.playlist,
       })),
       settings: state.settings,
-    });
+    }, { timeout: 30000 });
     for (const job of jobs) applyJob(job);
   } catch (err) {
     for (const item of items) {
@@ -263,7 +267,7 @@ function resetToPending(item) {
     jobIndex.delete(item.jobId);
     api.post('/api/jobs/clear', { ids: [item.jobId] }).catch(() => {});
   }
-  Object.assign(item, { status: 'pending', jobId: null, error: null, progress: 0, existed: false });
+  Object.assign(item, { status: 'pending', jobId: null, error: null, progress: 0, existed: false, note: null });
 }
 
 function cancel(item) {
@@ -321,7 +325,7 @@ async function makeZip() {
   if (!ids.length) { toast('Aún no hay archivos terminados en esta sesión para empaquetar.'); return; }
   els.zip.disabled = true;
   try {
-    const res = await api.post('/api/zip', { ids });
+    const res = await api.post('/api/zip', { ids }, { timeout: 180000 });
     const link = h('a', { href: res.url, download: res.name, hidden: true });
     document.body.append(link);
     link.click();
@@ -340,7 +344,7 @@ async function ejectDrive() {
   if (isBusy()) { toast('Espera a que terminen las descargas antes de expulsar.', { type: 'error' }); return; }
   els.eject.disabled = true;
   try {
-    await api.post('/api/eject', { drive: info.driveId });
+    await api.post('/api/eject', { drive: info.driveId }, { timeout: 45000 });
     toast(`Ya puedes retirar ${info.name} con seguridad.`, { type: 'usb' });
   } catch (err) {
     toast(err.message, { type: 'error' });
@@ -396,7 +400,7 @@ function describe(item) {
     case 'pending':
       return item.resolving ? 'Leyendo información…' : (fmtDuration(item.duration) || 'Listo para descargar');
     case 'queued': return 'En espera…';
-    case 'fetching': return 'Analizando…';
+    case 'fetching': return `${item.stage && item.stage !== 'En espera' ? item.stage : 'Analizando'}…`;
     case 'downloading': {
       const parts = [`${Math.floor((item.progress || 0) * 100)}%`];
       if (item.speed) parts.push(`${fmtBytes(item.speed)}/s`);
@@ -404,7 +408,16 @@ function describe(item) {
       return parts.join(' · ');
     }
     case 'processing': return `${item.stage || 'Procesando'}…`;
-    case 'done': return item.existed ? '✓ Ya estaba en el destino' : `✓ Listo · ${fmtBytes(item.size)}`;
+    case 'saving': {
+      if (item.stage?.startsWith('Terminando')) return `${item.stage}…`;
+      const parts = [`${item.stage || 'Guardando'} ${Math.floor((item.progress || 0) * 100)}%`];
+      if (item.speed) parts.push(`${fmtBytes(item.speed)}/s`);
+      return parts.join(' · ');
+    }
+    case 'done': {
+      if (item.existed) return '✓ Ya estaba en el destino';
+      return `✓ Listo · ${fmtBytes(item.size)}${item.note ? ' · otra versión' : ''}`;
+    }
     case 'error': return item.error || 'Error';
     case 'cancelled': return 'Cancelado';
     default: return '';
@@ -420,7 +433,7 @@ function paintRow(r, item) {
   setText(r.channel, item.channel);
   r.sep.hidden = !item.channel;
   setText(r.state, describe(item));
-  r.state.title = item.status === 'error' ? item.error || '' : '';
+  r.state.title = item.status === 'error' ? item.error || '' : (item.note || '');
   if (item.thumb && item.thumb !== r.thumbSrc) { r.thumb.src = item.thumb; r.thumbSrc = item.thumb; }
   setText(r.fmt, item.fmt.toUpperCase());
   r.fmt.classList.toggle('mp4', item.fmt === 'mp4');
@@ -429,7 +442,7 @@ function paintRow(r, item) {
   setIcon(r.actIcon, iconName);
   r.act.title = label;
   r.act.setAttribute('aria-label', label);
-  r.bar.style.transform = status === 'downloading' ? `scaleX(${item.progress || 0})` : '';
+  r.bar.style.transform = status === 'downloading' || status === 'saving' ? `scaleX(${item.progress || 0})` : '';
 }
 
 function flashRow(key) {
@@ -441,10 +454,13 @@ function flashRow(key) {
 
 function markDirty(key) {
   dirty.add(key);
-  if (!frame) frame = requestAnimationFrame(flush);
+  if (frame) return;
+  // Minimizada no hay requestAnimationFrame: un temporizador mantiene al día el % del título.
+  frame = document.hidden ? setTimeout(flush, 500) : requestAnimationFrame(flush);
 }
 
 function flush() {
+  if (frame) { cancelAnimationFrame(frame); clearTimeout(frame); }
   frame = 0;
   for (const key of dirty) {
     const row = rows.get(key);
@@ -473,8 +489,9 @@ function paintFooter() {
     for (const item of state.queue) {
       if (!run.has(item.key)) continue;
       if (FINISHED.has(item.status)) sum += 1;
-      else if (item.status === 'downloading') sum += (item.progress || 0) * 0.92;
-      else if (item.status === 'processing') sum += 0.96;
+      else if (item.status === 'downloading') sum += (item.progress || 0) * 0.85;
+      else if (item.status === 'processing') sum += 0.88;
+      else if (item.status === 'saving') sum += 0.9 + (item.progress || 0) * 0.1;
     }
     pct = Math.min(sum / run.size, 1);
   }

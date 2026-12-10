@@ -8,7 +8,8 @@
       "module": "crimson_drop",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
-      "justMyCode": true
+      "justMyCode": true,
+      "subProcess": false
     },
     {
       "name": "Crimson Drop (sin abrir ventana)",
@@ -18,7 +19,8 @@
       "args": ["--no-window", "--verbose"],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
-      "justMyCode": true
+      "justMyCode": true,
+      "subProcess": false
     },
     {
       "name": "Pruebas",
