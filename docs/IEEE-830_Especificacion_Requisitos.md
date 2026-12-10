@@ -6,7 +6,7 @@
 
 ### Ficha del documento
 * **Nombre del proyecto:** Crimson Drop (antes "YouTube & Free Music USB Downloader")
-* **Versión:** 2.1.1
+* **Versión:** 2.1.2
 * **Fecha:** 10 de diciembre de 2026
 * **Estado:** Especificación vigente (reemplaza a la v1.0.0)
 * **Destinatarios:** desarrolladores en VS Code, usuarios finales, evaluadores
@@ -18,6 +18,7 @@
 | 2.0.0 | 10/12/2026 | Aplicación real: motor local yt-dlp + ffmpeg, descarga directa a USB, búsqueda integrada, interfaz *glass* negro/rojo/blanco. Se retira la "biblioteca libre" simulada (sustituida por la búsqueda real). |
 | 2.1.0 | 10/12/2026 | Estabilidad: descargas en procesos aislados con vigilante anti-cuelgues, cancelación inmediata, reintentos automáticos, copia a la USB con progreso y escritura atómica, otra versión si el video fue retirado, tiempos límite en toda consulta, reconexión automática de la interfaz y ventana adaptable a cualquier tamaño. |
 | 2.1.1 | 10/12/2026 | Desplazamiento sólido: sin listas que atrapen la rueda del mouse, filas de alto fijo (la barra ya no salta), botón Descargar fijo al bajar por la cola, cada vista recuerda su posición y el aviso de arrastrar enlaces ya no puede quedarse pegado. |
+| 2.1.2 | 10/12/2026 | En ventanas angostas, el pie de la cola ya no se monta sobre "Tu drop" y las canciones al desplazarse (vuelve a su lugar, sin quedar fijo). |
 
 ---
 
@@ -147,7 +148,7 @@ Usuarios sin conocimientos técnicos que preparan música para el auto, fiestas 
 * **RNF-18:** toda consulta a YouTube tiene tiempo límite (búsqueda 30 s, enlace/playlist 45 s) y toda petición de la interfaz también.
 * **RNF-19:** la interfaz detecta un canal de eventos muerto (latido cada 5 s) y se reconecta y resincroniza sola.
 * **RNF-20:** si la app se cierra de golpe, no quedan procesos huérfanos (Job Object de Windows).
-* **RNF-21:** el desplazamiento nunca queda atrapado: con la rueda del mouse sobre cualquier lista, la página sigue moviéndose al llegar a su borde, y el alto de las listas no cambia al recorrerlas.
+* **RNF-21:** el desplazamiento nunca queda atrapado: con la rueda del mouse sobre cualquier lista, la página sigue moviéndose al llegar a su borde, y el alto de las listas no cambia al recorrerlas, y ningún elemento queda encima de las canciones en ninguna posición.
 
 #### 3.3.2 Usabilidad
 * **RNF-06:** añadir un enlace y descargarlo debe requerir como máximo 2 acciones (pegar + Descargar), o 1 con "Auto".

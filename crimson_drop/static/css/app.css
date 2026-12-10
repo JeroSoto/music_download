@@ -292,7 +292,7 @@ option { background: #141418; color: #fff; }
 .pl-tools {
   position: sticky; top: 0; z-index: 2;
   display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgba(17, 17, 21, .96);
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #111115; /* opaca: nada se transparenta debajo */
 }
 .pl-tools .spacer { flex: 1; }
 .pl-tools .muted { color: var(--ink-3); font-size: 12.5px; }
@@ -604,12 +604,9 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   /* Una sola barra de desplazamiento: la de la página. Antes el buscador y la cola tenían la suya
      y la rueda del mouse quedaba atrapada dentro de la cola sin poder volver arriba. */
   .finder-body, .queue-body, .dest-list { overflow: visible; max-height: none; }
+  /* El pie de la cola va en su lugar, nunca fijo: fijo se montaba sobre "Tu drop" y las
+     canciones (se veían como fantasmas) cada vez que la cola quedaba a medio mostrar. */
   .queue { min-height: 0; }
-  /* El botón Descargar acompaña al bajar por la cola. */
-  .queue-foot {
-    position: sticky; bottom: 0; z-index: 3;
-    background: rgba(13, 13, 17, .95); box-shadow: 0 -14px 30px -14px rgba(0, 0, 0, .9);
-  }
   /* Los paneles se mueven con la página: vidrio sin desenfoque en vivo (se ve casi igual y no
      obliga a recalcular el blur en cada cuadro al desplazarse). */
   .glass {
