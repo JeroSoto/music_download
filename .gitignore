@@ -1,0 +1,11 @@
+# Entorno y caché local
+.venv/
+.cache/
+__pycache__/
+*.py[cod]
+bin/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+*.log

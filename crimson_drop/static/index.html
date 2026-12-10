@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070709">
+  <meta name="description" content="Crimson Drop: descarga música y videos de YouTube directo a tu memoria USB.">
+  <title>Crimson Drop</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="modulepreload" href="/js/util.js">
+  <link rel="modulepreload" href="/js/api.js">
+  <link rel="modulepreload" href="/js/store.js">
+  <link rel="modulepreload" href="/js/queue.js">
+  <link rel="modulepreload" href="/js/finder.js">
+  <link rel="modulepreload" href="/js/dest.js">
+  <link rel="modulepreload" href="/js/settings.js">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <!-- Iconos (sprite en línea: cero peticiones extra) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="logo-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4d66"/><stop offset="1" stop-color="#a8001c"/></linearGradient>
+      <linearGradient id="logo-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <path d="M32 3S11 26.6 11 40a21 21 0 0 0 42 0C53 26.6 32 3 32 3Z" fill="url(#logo-fill)"/>
+      <path d="M32 3S11 26.6 11 40a21 21 0 0 0 42 0C53 26.6 32 3 32 3Z" fill="url(#logo-shine)"/>
+      <path d="M27.5 32.5v15.2l12.8-7.6z" fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.3-4.3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-usb" viewBox="0 0 24 24"><rect x="6.5" y="9" width="11" height="13" rx="2.5"/><path d="M8.5 9V2.5h7V9"/><path d="M10.5 5.5h.01M13.5 5.5h.01"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m10 9.2 5 2.8-5 2.8z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6M5.5 6l1 13.5A1.5 1.5 0 0 0 8 21h8a1.5 1.5 0 0 0 1.5-1.5L18.5 6"/></symbol>
+    <symbol id="i-eject" viewBox="0 0 24 24"><path d="M5 19h14"/><path d="m12 4 7.5 9h-15z"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="5" rx="1.5"/><path d="M4.5 8.5v10A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5v-10"/><path d="M10 12.5h4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V13M12 16.5h.01"/></symbol>
+    <symbol id="i-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2.5"/><path d="M8 20.5h8M12 16.5v4"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="4" rx="1.2"/><path d="M16 4.5h1.5A2.5 2.5 0 0 1 20 7v12a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 19V7a2.5 2.5 0 0 1 2.5-2.5H8"/><path d="M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 10 14"/><path d="M19 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5H10"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h-2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3"/></symbol>
+  </svg>
+
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <div class="app">
+    <!-- Barra superior -->
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Crimson Drop, inicio">
+        <svg class="brand-logo" aria-hidden="true"><use href="#logo"/></svg>
+        <span class="brand-text">
+          <span class="brand-name">Crimson<b>Drop</b></span>
+          <span class="brand-tag">De YouTube a tu USB, en un toque.</span>
+        </span>
+      </a>
+      <div class="topbar-right">
+        <div class="engine-chip" id="engine-chip" data-state="loading" title="Estado del motor de descargas">
+          <span class="engine-dot"></span><span id="engine-text">Encendiendo motor…</span>
+        </div>
+        <button class="icon-btn" id="btn-settings" type="button" aria-label="Ajustes" title="Ajustes">
+          <svg class="i"><use href="#i-sliders"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- Columna izquierda: buscar / pegar -->
+      <section class="panel glass finder" aria-label="Añadir música">
+        <div class="finder-head">
+          <div class="seg" role="tablist" aria-label="Modo">
+            <button class="seg-btn" role="tab" type="button" data-mode="link" aria-selected="true">
+              <svg class="i"><use href="#i-link"/></svg>Enlace
+            </button>
+            <button class="seg-btn" role="tab" type="button" data-mode="search" aria-selected="false">
+              <svg class="i"><use href="#i-search"/></svg>Buscar
+            </button>
+            <span class="seg-pill" aria-hidden="true"></span>
+          </div>
+
+          <div class="fmt" role="group" aria-label="Formato">
+            <div class="seg seg-sm" id="fmt-switch">
+              <button class="seg-btn" type="button" data-fmt="mp3" aria-pressed="true"><svg class="i"><use href="#i-music"/></svg>MP3</button>
+              <button class="seg-btn" type="button" data-fmt="mp4" aria-pressed="false"><svg class="i"><use href="#i-video"/></svg>MP4</button>
+              <span class="seg-pill" aria-hidden="true"></span>
+            </div>
+            <label class="select">
+              <span class="sr-only">Calidad</span>
+              <select id="quality-select" aria-label="Calidad"></select>
+            </label>
+          </div>
+        </div>
+
+        <form class="omnibox" id="omnibox" autocomplete="off">
+          <svg class="i omnibox-icon" id="omnibox-icon"><use href="#i-link"/></svg>
+          <input id="omnibox-input" type="text" spellcheck="false" enterkeyhint="go"
+                 placeholder="Pega un enlace de YouTube, una playlist o un Short…" aria-label="Enlace o búsqueda">
+          <button class="icon-btn ghost sm" id="omnibox-paste" type="button" title="Pegar del portapapeles" aria-label="Pegar">
+            <svg class="i"><use href="#i-paste"/></svg>
+          </button>
+          <button class="btn btn-red" id="omnibox-submit" type="submit">
+            <svg class="i"><use href="#i-plus"/></svg><span>Añadir</span>
+          </button>
+        </form>
+        <p class="hint" id="omnibox-hint">
+          <kbd>Ctrl</kbd>+<kbd>V</kbd> en cualquier parte o arrastra un enlace a la ventana · también escribe para buscar
+        </p>
+
+        <div class="finder-body scroll" id="finder-body">
+          <!-- Vista: enlaces -->
+          <div class="view" id="view-link">
+            <div class="hero" id="link-hero">
+              <svg class="hero-logo" aria-hidden="true"><use href="#logo"/></svg>
+              <h1>Suelta tu música en la USB.</h1>
+              <p>Pega un enlace y queda en la cola al instante. Videos, playlists completas, mixes y Shorts.</p>
+              <ul class="hero-steps">
+                <li><span>1</span>Conecta tu USB</li>
+                <li><span>2</span>Pega enlaces o busca</li>
+                <li><span>3</span>Pulsa <b>Descargar</b></li>
+              </ul>
+              <div class="hero-chips" aria-label="Compatibles">
+                <span>YouTube</span><span>YouTube Music</span><span>Playlists</span><span>Shorts</span><span>SoundCloud</span><span>+1000 sitios</span>
+              </div>
+            </div>
+            <div id="playlists"></div>
+            <div class="recent" id="recent" hidden>
+              <h2 class="section-title">Recién añadidos</h2>
+              <ul class="recent-list" id="recent-list"></ul>
+            </div>
+          </div>
+
+          <!-- Vista: búsqueda -->
+          <div class="view" id="view-search" hidden>
+            <div class="chips" id="search-chips" aria-label="Búsquedas rápidas"></div>
+            <div class="results" id="results" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Columna derecha: destino y cola -->
+      <aside class="side">
+        <section class="panel glass dest" aria-label="Destino">
+          <div class="panel-head">
+            <h2 class="panel-title"><svg class="i"><use href="#i-usb"/></svg>Destino</h2>
+            <button class="icon-btn ghost sm" id="btn-pick-folder" type="button" title="Elegir otra carpeta" aria-label="Elegir otra carpeta">
+              <svg class="i"><use href="#i-folder"/></svg>
+            </button>
+          </div>
+          <div class="dest-list" id="dest-list" role="radiogroup" aria-label="Unidades"></div>
+          <label class="subfolder">
+            <svg class="i"><use href="#i-folder"/></svg>
+            <span class="subfolder-label">Carpeta</span>
+            <input id="folder-input" type="text" spellcheck="false" placeholder="(raíz de la unidad)" maxlength="80">
+          </label>
+        </section>
+
+        <section class="panel glass queue" aria-label="Cola de descargas">
+          <div class="panel-head">
+            <h2 class="panel-title"><svg class="i"><use href="#i-list"/></svg>Tu drop <span class="count" id="queue-count">0</span></h2>
+            <div class="queue-tools">
+              <button class="link-btn" id="btn-clear-done" type="button">Limpiar listos</button>
+              <button class="icon-btn ghost sm" id="btn-clear-all" type="button" title="Vaciar cola" aria-label="Vaciar cola">
+                <svg class="i"><use href="#i-trash"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="queue-body scroll">
+            <ul class="queue-list" id="queue-list"></ul>
+            <div class="empty" id="queue-empty">
+              <svg class="i"><use href="#i-wave"/></svg>
+              <p>Tu cola está vacía</p>
+              <span>Lo que añadas aparecerá aquí, listo para tu USB.</span>
+            </div>
+          </div>
+
+          <footer class="queue-foot">
+            <div class="foot-stats" id="foot-stats"></div>
+            <button class="btn btn-red btn-xl btn-block" id="btn-start" type="button" disabled>
+              <span class="btn-progress" id="btn-progress"></span>
+              <svg class="i"><use href="#i-download"/></svg><span id="btn-start-text">Añade canciones para empezar</span>
+            </button>
+            <div class="foot-actions">
+              <label class="switch-inline" title="Empieza a descargar en cuanto añades algo">
+                <input type="checkbox" id="auto-start"><span class="switch"></span>Auto
+              </label>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost sm" id="btn-open" type="button"><svg class="i"><use href="#i-folder"/></svg>Abrir</button>
+              <button class="btn btn-ghost sm" id="btn-zip" type="button"><svg class="i"><use href="#i-zip"/></svg>ZIP</button>
+              <button class="btn btn-ghost sm" id="btn-eject" type="button" hidden><svg class="i"><use href="#i-eject"/></svg>Expulsar</button>
+            </div>
+          </footer>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Arrastrar y soltar -->
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-box">
+      <svg class="hero-logo" aria-hidden="true"><use href="#logo"/></svg>
+      <p>Suelta el enlace aquí</p>
+    </div>
+  </div>
+
+  <!-- Ajustes -->
+  <dialog class="sheet glass" id="settings" aria-labelledby="settings-title">
+    <form method="dialog" class="sheet-inner">
+      <header class="sheet-head">
+        <h2 id="settings-title"><svg class="i"><use href="#i-sliders"/></svg>Ajustes</h2>
+        <button class="icon-btn ghost sm" value="close" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button>
+      </header>
+
+      <div class="sheet-body scroll">
+        <section class="set-group">
+          <h3>Calidad</h3>
+          <div class="set-row">
+            <div><strong>Audio MP3</strong><span>192 kbps es el punto ideal: YouTube entrega ~160 kbps de origen.</span></div>
+            <select data-setting="mp3Quality">
+              <option value="128">128 kbps · ligero</option>
+              <option value="192">192 kbps · recomendado</option>
+              <option value="256">256 kbps</option>
+              <option value="320">320 kbps · máximo</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div><strong>Video MP4</strong><span>Se prioriza H.264 + AAC: lo reproducen autos, TVs y consolas.</span></div>
+            <select data-setting="mp4Quality">
+              <option value="360">360p · ligero</option>
+              <option value="480">480p</option>
+              <option value="720">720p HD · recomendado</option>
+              <option value="1080">1080p Full HD</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="set-group">
+          <h3>Archivos para tu USB</h3>
+          <label class="set-row">
+            <div><strong>Portada del álbum</strong><span>Incrusta la miniatura como carátula cuadrada.</span></div>
+            <input type="checkbox" data-setting="cover"><span class="switch"></span>
+          </label>
+          <label class="set-row">
+            <div><strong>Limpiar títulos</strong><span>Quita "(Official Video)", "[HD]", emojis y hashtags.</span></div>
+            <input type="checkbox" data-setting="clean"><span class="switch"></span>
+          </label>
+          <label class="set-row">
+            <div><strong>Numerar pistas</strong><span>"01 - Artista - Canción": el auto respeta tu orden.</span></div>
+            <input type="checkbox" data-setting="numbering"><span class="switch"></span>
+          </label>
+          <label class="set-row">
+            <div><strong>Carpeta por playlist</strong><span>Cada playlist en su propia carpeta.</span></div>
+            <input type="checkbox" data-setting="playlistFolders"><span class="switch"></span>
+          </label>
+          <label class="set-row">
+            <div><strong>Nombres sin tildes</strong><span>Para autoestéreos antiguos que muestran "?" con acentos o ñ.</span></div>
+            <input type="checkbox" data-setting="ascii"><span class="switch"></span>
+          </label>
+        </section>
+
+        <section class="set-group">
+          <h3>Rendimiento</h3>
+          <div class="set-row">
+            <div><strong>Descargas simultáneas</strong><span>Más = más rápido, si tu internet lo permite.</span></div>
+            <div class="range">
+              <input type="range" min="1" max="6" step="1" data-setting="parallel" aria-label="Descargas simultáneas">
+              <output id="parallel-out">3</output>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-group">
+          <h3>Motor</h3>
+          <div class="engine-info" id="engine-info"></div>
+          <div class="set-row">
+            <div><strong>Actualizar motor</strong><span>Si YouTube cambia algo y las descargas fallan, esto suele arreglarlo.</span></div>
+            <button class="btn btn-ghost" type="button" id="btn-update-engine"><svg class="i"><use href="#i-refresh"/></svg>Actualizar</button>
+          </div>
+        </section>
+
+        <p class="legal">Descarga solo contenido propio, libre de derechos o para uso personal permitido. Respeta los derechos de autor y los términos de cada plataforma.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="offline" id="offline" hidden>
+    <svg class="i"><use href="#i-alert"/></svg>
+    <span>Sin conexión con el motor. Reintentando…</span>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>
